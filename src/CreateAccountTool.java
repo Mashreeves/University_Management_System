@@ -1,6 +1,6 @@
 import service.AuthenticationException;
 import service.AuthenticationService;
-import service.DatabaseConnection;
+import util.db.DBConnection;
 
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
@@ -29,17 +29,16 @@ public class CreateAccountTool {
             UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
         } catch (Exception ignored) { }
 
-        DatabaseConnection db;
+        DBConnection db;
         try {
-            db = new DatabaseConnection();
+            db = new DBConnection();
         } catch (IllegalStateException e) {
             JOptionPane.showMessageDialog(null, e.getMessage(), "Start-up problem", JOptionPane.ERROR_MESSAGE);
             return;
         }
         AuthenticationService auth = new AuthenticationService(db);
 
-        try {
-            boolean again = true;
+        boolean again = true;
             while (again) {
                 JComboBox<String> roleBox = new JComboBox<>(new String[]{"Admin", "Student", "Staff", "HoD"});
                 JTextField usernameField = new JTextField(16);
@@ -75,9 +74,6 @@ public class CreateAccountTool {
                     Arrays.fill(password, '\0');
                 }
             }
-        } finally {
-            db.disconnect();
-        }
     }
 }
 

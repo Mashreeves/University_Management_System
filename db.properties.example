@@ -1,0 +1,17 @@
+# Copy this file to db.properties (beside the src folder) and fill in your values.
+# db.properties is ignored by git and must NEVER be committed.
+#
+# Create the account once in MySQL Workbench, as root:
+#   CREATE USER IF NOT EXISTS 'uni_app'@'localhost' IDENTIFIED BY 'YOUR_STRONG_PASSWORD';
+#   CREATE USER IF NOT EXISTS 'uni_app'@'127.0.0.1' IDENTIFIED BY 'YOUR_STRONG_PASSWORD';
+#   GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE ON university_db.* TO 'uni_app'@'localhost';
+#   GRANT SELECT, INSERT, UPDATE, DELETE, EXECUTE ON university_db.* TO 'uni_app'@'127.0.0.1';
+#   FLUSH PRIVILEGES;
+#
+# Then use the same password below and in MySQL Workbench.  Never use root in the app.
+#
+# db.properties is authoritative: DB_URL / DB_USERNAME / DB_PASSWORD environment
+# variables are only used for keys this file does not define.  -Ddb.* always wins.
+db.url=jdbc:mysql://localhost:3306/university_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+db.username=uni_app
+db.password=YOUR_STRONG_PASSWORD

@@ -3,11 +3,11 @@ package gui;
 import entity.Complaint;
 import entity.UserAccount;
 import service.ComplaintService;
-import service.DatabaseConnection;
 import service.ResultService;
 import service.ResultService.ResultRow;
 import service.SeatAllocationService;
 import service.TimetableService;
+import util.db.DBConnection;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -15,25 +15,25 @@ import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.table.DefaultTableModel;
 import java.awt.BorderLayout;
-import java.awt.FlowLayout;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The student's window. Two tabs:
- *  - My Results: the U-turn flow in action (Service returns a list, this class fills the table)
+ * The student's window:
+ *  - My Results: coursework, exam, total and grade
  *  - My Complaints: submit a complaint and see the status of earlier ones
  *  - Exam Timetable and My Seat: when and where to sit each exam
+ *
+ * Every database call runs through {@link Async} (a SwingWorker), so the window
+ * does not freeze while MySQL is working.
  */
 public class StudentDashboard extends BaseDashboard {
 
@@ -41,7 +41,7 @@ public class StudentDashboard extends BaseDashboard {
     private final ComplaintService complaintService;
 
     private final DefaultTableModel resultsModel = UiUtil.readOnlyModel(
-            "Course Code", "Course Name", "Grade");
+            "Course Code", "Course Name", "Coursework", "Exam", "Total", "Grade");
     private final DefaultTableModel complaintsModel = UiUtil.readOnlyModel(
             "ID", "Course", "Complaint", "Response", "Status", "Date");
 
@@ -49,9 +49,10 @@ public class StudentDashboard extends BaseDashboard {
     private final JComboBox<String> courseCombo = new JComboBox<>();
     private final JLabel lecturerLabel = new JLabel(" ");
     private final JTextArea descriptionArea = new JTextArea(4, 40);
+    private final JButton submitButton = new JButton("Submit Complaint");
     private final List<String> courseCodes = new ArrayList<>();   // same order as the combo box
 
-    public StudentDashboard(DatabaseConnection db, UserAccount user) {
+    public StudentDashboard(DBConnection db, UserAccount user) {
         super(db, user, "Student Dashboard");
         this.resultService = new ResultService(db);
         this.complaintService = new ComplaintService(db);
@@ -96,27 +97,35 @@ public class StudentDashboard extends BaseDashboard {
 
     /** Asks ResultService for this student's results and fills the table. */
     public void viewResults() {
-        try {
-            List<ResultRow> rows = resultService.viewResults(user.getStudentNo());
-            resultsModel.setRowCount(0);
-            courseCombo.removeAllItems();
-            courseCodes.clear();
-            for (ResultRow row : rows) {
-                resultsModel.addRow(new Object[]{
-                        row.courseCode,
-                        row.courseName,
-                        row.grade
+        resultsStatus.setText("Loading results...");
+        Async.run(this,
+                () -> resultService.viewResults(user.getStudentNo()),
+                rows -> {
+                    resultsModel.setRowCount(0);
+                    courseCombo.removeAllItems();
+                    courseCodes.clear();
+                    for (ResultRow row : rows) {
+                        resultsModel.addRow(new Object[]{
+                                row.courseCode,
+                                row.courseName,
+                                mark(row.coursework),
+                                mark(row.exam),
+                                mark(row.total),
+                                row.grade == null ? "" : row.grade
+                        });
+                        courseCombo.addItem(row.courseCode + " - " + row.courseName);
+                        courseCodes.add(row.courseCode);
+                    }
+                    updateConcernedLecturer();
+                    resultsStatus.setText(rows.isEmpty()
+                            ? "No results have been published for you yet."
+                            : rows.size() + " result(s) found.");
                 });
-                courseCombo.addItem(row.courseCode + " - " + row.courseName);
-                courseCodes.add(row.courseCode);
-            }
-            updateConcernedLecturer();
-            resultsStatus.setText(rows.isEmpty()
-                    ? "No results have been published for you yet."
-                    : rows.size() + " result(s) found.");
-        } catch (SQLException e) {
-            showDatabaseError(e);
-        }
+    }
+
+    private static String mark(Double value) {
+        if (value == null) return "";
+        return value == Math.rint(value) ? String.valueOf(value.intValue()) : String.valueOf(value);
     }
 
     // ---------------- My Complaints ----------------
@@ -124,9 +133,8 @@ public class StudentDashboard extends BaseDashboard {
     private JPanel buildComplaintsTab() {
         descriptionArea.setLineWrap(true);
         descriptionArea.setWrapStyleWord(true);
-        JButton submit = new JButton("Submit Complaint");
-        Theme.kind(submit, "primary");
-        submit.addActionListener(e -> submitComplaint());
+        Theme.kind(submitButton, "primary");
+        submitButton.addActionListener(e -> submitComplaint());
         courseCombo.addActionListener(e -> updateConcernedLecturer());
 
         JPanel form = new JPanel(new GridBagLayout());
@@ -144,7 +152,7 @@ public class StudentDashboard extends BaseDashboard {
         c.gridx = 1; c.fill = GridBagConstraints.HORIZONTAL; c.weightx = 1;
         form.add(UiUtil.scroll(descriptionArea), c);
         c.gridx = 1; c.gridy = 3; c.fill = GridBagConstraints.NONE; c.weightx = 0;
-        c.anchor = GridBagConstraints.EAST; form.add(submit, c);
+        c.anchor = GridBagConstraints.EAST; form.add(submitButton, c);
 
         JTable table = UiUtil.makeTable(complaintsModel);
         table.getColumnModel().getColumn(0).setMaxWidth(50);
@@ -163,11 +171,11 @@ public class StudentDashboard extends BaseDashboard {
             lecturerLabel.setText(" ");
             return;
         }
-        try {
-            lecturerLabel.setText(complaintService.findConcernedLecturers(courseCodes.get(index)));
-        } catch (SQLException e) {
-            lecturerLabel.setText(" ");
-        }
+        lecturerLabel.setText("Looking up...");
+        Async.run(this,
+                () -> complaintService.findConcernedLecturers(courseCodes.get(index)),
+                lecturerLabel::setText,
+                error -> lecturerLabel.setText(" "));
     }
 
     /** Sends the complaint to ComplaintService, then reloads the list. */
@@ -178,41 +186,41 @@ public class StudentDashboard extends BaseDashboard {
                     "You can only complain about a course that has a published result.");
             return;
         }
-        try {
-            complaintService.submitComplaint(user.getStudentNo(), courseCodes.get(index),
-                    descriptionArea.getText());
-            descriptionArea.setText("");
-            JOptionPane.showMessageDialog(this, "Your complaint has been submitted.");
-            viewComplaints();
-        } catch (IllegalArgumentException e) {
-            JOptionPane.showMessageDialog(this, e.getMessage(), "Check your entries",
-                    JOptionPane.WARNING_MESSAGE);
-        } catch (SQLException e) {
-            showDatabaseError(e);
-        }
+        submitButton.setEnabled(false);
+        Async.run(this,
+                () -> {
+                    complaintService.submitComplaint(user.getStudentNo(), courseCodes.get(index),
+                            descriptionArea.getText());
+                    return null;
+                },
+                ignored -> {
+                    submitButton.setEnabled(true);
+                    descriptionArea.setText("");
+                    JOptionPane.showMessageDialog(this, "Your complaint has been submitted.");
+                    viewComplaints();
+                },
+                error -> {
+                    submitButton.setEnabled(true);
+                    UiUtil.showError(this, error);
+                });
     }
 
     /** Loads this student's complaints into the table. */
     public void viewComplaints() {
-        try {
-            complaintsModel.setRowCount(0);
-            for (Complaint c : complaintService.viewComplaints(user.getStudentNo())) {
-                complaintsModel.addRow(new Object[]{
-                        c.getComplaintId(),
-                        c.getCourseCode(),
-                        c.getComplaintDescription(),
-                        c.getResponse() == null ? "(no response yet)" : c.getResponse(),
-                        c.getStatus(),
-                        c.getDateSubmitted()
+        Async.run(this,
+                () -> complaintService.viewComplaints(user.getStudentNo()),
+                complaints -> {
+                    complaintsModel.setRowCount(0);
+                    for (Complaint c : complaints) {
+                        complaintsModel.addRow(new Object[]{
+                                c.getComplaintId(),
+                                c.getCourseCode(),
+                                c.getComplaintDescription(),
+                                c.getResponse() == null ? "(no response yet)" : c.getResponse(),
+                                c.getStatus(),
+                                UiUtil.formatDate(c.getDateSubmitted())
+                        });
+                    }
                 });
-            }
-        } catch (SQLException e) {
-            showDatabaseError(e);
-        }
-    }
-
-    private void showDatabaseError(SQLException e) {
-        JOptionPane.showMessageDialog(this, "Database problem: " + e.getMessage(),
-                "Error", JOptionPane.ERROR_MESSAGE);
     }
 }

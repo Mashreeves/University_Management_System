@@ -41,16 +41,17 @@ public class DepartmentRoomsPanel extends JPanel {
     }
 
     private void load() {
-        try {
-            List<RoomUseRow> rows = service.viewDepartmentRoomAllocation(deptName);
-            model.setRowCount(0);
-            for (RoomUseRow r : rows) {
-                model.addRow(new Object[]{r.roomName, r.capacity, r.courseCode, r.courseName,
-                        UiUtil.formatDate(r.date), UiUtil.formatTime(r.start), UiUtil.formatTime(r.end), r.examiner});
-            }
-            status.setText(rows.size() + " room allocation(s).");
-        } catch (SQLException e) {
-            UiUtil.showDatabaseError(this, e);
-        }
+        status.setText("Loading...");
+        Async.run(this,
+                () -> service.viewDepartmentRoomAllocation(deptName),
+                rows -> {
+                    model.setRowCount(0);
+                    for (RoomUseRow r : rows) {
+                        model.addRow(new Object[]{r.roomName, r.capacity, r.courseCode, r.courseName,
+                                UiUtil.formatDate(r.date), UiUtil.formatTime(r.start),
+                                UiUtil.formatTime(r.end), r.examiner});
+                    }
+                    status.setText(rows.size() + " room allocation(s).");
+                });
     }
 }

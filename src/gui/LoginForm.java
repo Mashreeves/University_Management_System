@@ -2,7 +2,7 @@ package gui;
 
 import entity.UserAccount;
 import service.AuthenticationService;
-import service.DatabaseConnection;
+import util.db.DBConnection;
 
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
@@ -10,11 +10,11 @@ import javax.swing.JOptionPane;
 /** The window that holds the login screen. After a successful login the right dashboard opens. */
 public class LoginForm extends JFrame {
 
-    private final DatabaseConnection db;
+    private final DBConnection db;
     private final AuthenticationService authService;
     private final LoginPanel panel;
 
-    public LoginForm(DatabaseConnection db) {
+    public LoginForm(DBConnection db) {
         super("ResultsHub - Login");
         this.db = db;
         this.authService = new AuthenticationService(db);

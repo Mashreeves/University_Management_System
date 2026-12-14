@@ -34,7 +34,8 @@ public class AllStudentsPanel extends JPanel implements Refreshable {
 
     private final StudentService service;
     private final DefaultTableModel model = UiUtil.readOnlyModel(
-            "RegNO", "Student Name", "Programme", "Department", "Gender", "Nationality", "Date of Birth");
+            "RegNO", "Student Name", "Programme", "Department", "Gender", "Email",
+            "Year", "Status", "Date of Birth");
     private final JTable table = UiUtil.makeTable(model);
     private final TableRowSorter<DefaultTableModel> sorter = new TableRowSorter<>(model);
     private final JTextField searchField = new JTextField(18);
@@ -46,7 +47,7 @@ public class AllStudentsPanel extends JPanel implements Refreshable {
         this.service = service;
         setBorder(BorderFactory.createEmptyBorder(14, 14, 14, 14));
         table.setRowSorter(sorter);
-        int[] widths = {120, 170, 250, 270, 90, 110, 120};
+        int[] widths = {120, 170, 230, 210, 80, 210, 60, 90, 110};
         for (int i = 0; i < widths.length; i++) {
             table.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
         }
@@ -88,30 +89,29 @@ public class AllStudentsPanel extends JPanel implements Refreshable {
     }
 
     private void loadDepartments() {
-        try {
-            departmentCombo.addItem(ALL_DEPARTMENTS);
-            for (String d : service.listDepartments()) {
-                departmentCombo.addItem(d);
-            }
-        } catch (SQLException e) {
-            UiUtil.showDatabaseError(this, e);
-        }
-        departmentCombo.addActionListener(e -> applyFilter());
+        Async.run(this,
+                service::listDepartments,
+                departments -> {
+                    departmentCombo.addItem(ALL_DEPARTMENTS);
+                    for (String d : departments) {
+                        departmentCombo.addItem(d);
+                    }
+                    departmentCombo.addActionListener(e -> applyFilter());
+                });
     }
 
     @Override
     public void refresh() {
-        try {
-            List<StudentDetail> rows = service.viewAllStudents();
-            model.setRowCount(0);
-            for (StudentDetail s : rows) {
-                model.addRow(new Object[]{s.regNo, s.name, s.programme, s.departments, s.gender,
-                        s.nationality, UiUtil.formatDate(s.dateOfBirth)});
-            }
-            applyFilter();
-        } catch (SQLException e) {
-            UiUtil.showDatabaseError(this, e);
-        }
+        Async.run(this,
+                service::viewAllStudents,
+                rows -> {
+                    model.setRowCount(0);
+                    for (StudentDetail s : rows) {
+                        model.addRow(new Object[]{s.regNo, s.name, s.programme, s.departments, s.gender,
+                                s.email, s.yearOfStudy, s.status, UiUtil.formatDate(s.dateOfBirth)});
+                    }
+                    applyFilter();
+                });
     }
 
     private void applyFilter() {
@@ -137,25 +137,32 @@ public class AllStudentsPanel extends JPanel implements Refreshable {
         int row = table.convertRowIndexToModel(viewRow);
         String regNo = model.getValueAt(row, 0).toString();
         String name = model.getValueAt(row, 1).toString();
-        try {
-            String related = service.describeRelatedRecords(regNo);
-            String message = "Delete " + name + " (" + regNo + ")?\n\n"
-                    + (related.isEmpty() ? "" : "This will also permanently delete: " + related + ".\n\n")
-                    + "This cannot be undone.";
-            Object[] options = {"Delete", "Cancel"};
-            int choice = JOptionPane.showOptionDialog(this, message, "Delete student",
-                    JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[1]);
-            if (choice != 0) {
-                return;
-            }
-            service.deleteStudent(regNo);
-            refresh();
-            JOptionPane.showMessageDialog(this, name + " has been deleted.");
-        } catch (IllegalStateException e) {
-            UiUtil.showWarning(this, e.getMessage());
-            refresh();
-        } catch (SQLException e) {
-            UiUtil.showDatabaseError(this, e);
-        }
+
+        Async.run(this,
+                () -> service.describeRelatedRecords(regNo),
+                related -> {
+                    String message = "Delete " + name + " (" + regNo + ")?\n\n"
+                            + (related.isEmpty() ? "" : "This will also permanently delete: " + related + ".\n\n")
+                            + "This cannot be undone.";
+                    Object[] options = {"Delete", "Cancel"};
+                    int choice = JOptionPane.showOptionDialog(this, message, "Delete student",
+                            JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[1]);
+                    if (choice != 0) {
+                        return;
+                    }
+                    Async.run(this,
+                            () -> {
+                                service.deleteStudent(regNo);
+                                return null;
+                            },
+                            ignored -> {
+                                refresh();
+                                JOptionPane.showMessageDialog(this, name + " has been deleted.");
+                            },
+                            error -> {
+                                UiUtil.showError(this, error);
+                                refresh();
+                            });
+                });
     }
 }

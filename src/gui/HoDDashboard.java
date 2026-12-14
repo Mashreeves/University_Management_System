@@ -1,7 +1,7 @@
 package gui;
 
 import entity.UserAccount;
-import service.DatabaseConnection;
+import util.db.DBConnection;
 import service.StudentService;
 import service.TeachingAssignmentService;
 import service.TimetableService;
@@ -17,7 +17,7 @@ import java.sql.SQLException;
  */
 public class HoDDashboard extends BaseDashboard {
 
-    public HoDDashboard(DatabaseConnection db, UserAccount user) {
+    public HoDDashboard(DBConnection db, UserAccount user) {
         super(db, user, "Head of Department Dashboard");
         String deptName = findDepartment(new TeachingAssignmentService(db), user.getStaffId());
         if (deptName == null) {

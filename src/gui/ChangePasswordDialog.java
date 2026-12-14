@@ -12,11 +12,11 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.SwingUtilities;
+import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.awt.Window;
-import java.sql.SQLException;
 import java.util.Arrays;
 
 /** A pop-up window where a user types the old password and a new one. */
@@ -27,10 +27,12 @@ public class ChangePasswordDialog extends JDialog {
     private final JPasswordField oldField = new JPasswordField(20);
     private final JPasswordField newField = new JPasswordField(20);
     private final JPasswordField confirmField = new JPasswordField(20);
+    private final JButton saveButton = new JButton("Save");
     private boolean changed = false;
 
     /**
      * Shows the dialog and waits until it is closed.
+     *
      * @param forced true on first login (the user must set a new password)
      * @return true if the password was changed
      */
@@ -45,7 +47,8 @@ public class ChangePasswordDialog extends JDialog {
 
     private ChangePasswordDialog(Window owner, AuthenticationService authService,
                                  UserAccount user, boolean forced) {
-        super(owner, forced ? "Set a New Password" : "Change Password", ModalityType.APPLICATION_MODAL);
+        super(owner, forced ? "Set a New Password" : "Change Password",
+                ModalityType.APPLICATION_MODAL);
         this.authService = authService;
         this.user = user;
 
@@ -58,7 +61,6 @@ public class ChangePasswordDialog extends JDialog {
         form.add(new JLabel("Confirm new password:"));
         form.add(confirmField);
 
-        JButton saveButton = new JButton("Save");
         JButton cancelButton = new JButton("Cancel");
         saveButton.addActionListener(e -> save());
         cancelButton.addActionListener(e -> dispose());
@@ -67,8 +69,8 @@ public class ChangePasswordDialog extends JDialog {
         buttons.add(cancelButton);
         buttons.add(saveButton);
 
-        add(form, java.awt.BorderLayout.CENTER);
-        add(buttons, java.awt.BorderLayout.SOUTH);
+        add(form, BorderLayout.CENTER);
+        add(buttons, BorderLayout.SOUTH);
         getRootPane().setDefaultButton(saveButton);
         pack();
         setLocationRelativeTo(owner);
@@ -78,27 +80,41 @@ public class ChangePasswordDialog extends JDialog {
         char[] oldPw = oldField.getPassword();
         char[] newPw = newField.getPassword();
         char[] confirmPw = confirmField.getPassword();
-        try {
-            if (!Arrays.equals(newPw, confirmPw)) {
-                JOptionPane.showMessageDialog(this, "The two new passwords do not match.",
-                        "Check your entries", JOptionPane.WARNING_MESSAGE);
-                return;
-            }
-            authService.changePassword(user.getUserId(), oldPw, newPw);
-            user.setMustChangePassword(false);
-            changed = true;
-            JOptionPane.showMessageDialog(this, "Password changed successfully.");
-            dispose();
-        } catch (AuthenticationException e) {
-            JOptionPane.showMessageDialog(this, e.getMessage(), "Could not change password",
-                    JOptionPane.WARNING_MESSAGE);
-        } catch (SQLException e) {
-            JOptionPane.showMessageDialog(this, "Database problem: " + e.getMessage(),
-                    "Error", JOptionPane.ERROR_MESSAGE);
-        } finally {
+        if (!Arrays.equals(newPw, confirmPw)) {
             Arrays.fill(oldPw, '\0');
             Arrays.fill(newPw, '\0');
             Arrays.fill(confirmPw, '\0');
+            JOptionPane.showMessageDialog(this, "The two new passwords do not match.",
+                    "Check your entries", JOptionPane.WARNING_MESSAGE);
+            return;
         }
+        Arrays.fill(confirmPw, '\0');
+        saveButton.setEnabled(false);
+
+        Async.run(this,
+                () -> {
+                    authService.changePassword(user.getUserId(), oldPw, newPw);
+                    return null;
+                },
+                ignored -> {
+                    Arrays.fill(oldPw, '\0');
+                    Arrays.fill(newPw, '\0');
+                    saveButton.setEnabled(true);
+                    user.setMustChangePassword(false);
+                    changed = true;
+                    JOptionPane.showMessageDialog(this, "Password changed successfully.");
+                    dispose();
+                },
+                error -> {
+                    Arrays.fill(oldPw, '\0');
+                    Arrays.fill(newPw, '\0');
+                    saveButton.setEnabled(true);
+                    if (error instanceof AuthenticationException) {
+                        JOptionPane.showMessageDialog(this, error.getMessage(),
+                                "Could not change password", JOptionPane.WARNING_MESSAGE);
+                    } else {
+                        UiUtil.showError(this, error);
+                    }
+                });
     }
 }

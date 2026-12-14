@@ -1,40 +1,74 @@
 package service;
 
+import org.mindrot.jbcrypt.BCrypt;
+
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
-import java.security.GeneralSecurityException;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.HexFormat;
 
-public class PasswordUtil {
+/**
+ * Password hashing.
+ *
+ * <p>New passwords are stored as BCrypt hashes ({@code $2a$...}).  The verifier still
+ * accepts the old PBKDF2 and SHA-256 seed formats so existing rows keep working; after
+ * a successful login {@link #needsRehash(String)} tells the caller to upgrade the row.</p>
+ *
+ * <p>BCrypt only reads the first 72 bytes of a password.  Longer passwords are rejected
+ * instead of being silently truncated.</p>
+ */
+public final class PasswordUtil {
 
-    private static final int ITERATIONS = 120_000;
-    private static final int KEY_BITS = 256;
-    private static final int SALT_BYTES = 16;
-    private static final SecureRandom RANDOM = new SecureRandom();
+    /** BCrypt cost. 12 is a reasonable 2026 default (about 250 ms per hash). */
+    private static final int BCRYPT_COST = 12;
+    private static final int MAX_BCRYPT_BYTES = 72;
 
-    private PasswordUtil() { }
+    private static final int PBKDF2_ITERATIONS = 120_000;
+    private static final int PBKDF2_KEY_BITS = 256;
 
-    public static String hash(char[] password) {
-        byte[] salt = new byte[SALT_BYTES];
-        RANDOM.nextBytes(salt);
-        byte[] hash = pbkdf2(password, salt, ITERATIONS);
-        return "pbkdf2$" + ITERATIONS + "$"
-                + Base64.getEncoder().encodeToString(salt) + "$"
-                + Base64.getEncoder().encodeToString(hash);
+    private PasswordUtil() {
     }
 
+    /** A new BCrypt hash. Never store or log the original password. */
+    public static String hash(char[] password) {
+        if (password == null || password.length == 0) {
+            throw new IllegalArgumentException("Password cannot be empty.");
+        }
+        byte[] utf8 = new String(password).getBytes(StandardCharsets.UTF_8);
+        if (utf8.length > MAX_BCRYPT_BYTES) {
+            throw new IllegalArgumentException("Password is too long (maximum 72 UTF-8 bytes).");
+        }
+        return BCrypt.hashpw(new String(password), BCrypt.gensalt(BCRYPT_COST));
+    }
+
+    /** True when the password matches a BCrypt, PBKDF2 or legacy SHA-256 hash. */
     public static boolean verify(char[] password, String stored) {
-        if (stored == null) return false;
+        if (password == null || stored == null) return false;
         String text = stored.trim();
+        if (isBcrypt(text)) {
+            try {
+                return BCrypt.checkpw(new String(password), text);
+            } catch (IllegalArgumentException e) {
+                return false;
+            }
+        }
         if (text.startsWith("pbkdf2$")) {
             return verifyPbkdf2(password, text);
         }
         return verifySha256Hex(password, text);
+    }
+
+    /** True for hashes that should be replaced with BCrypt after the next successful login. */
+    public static boolean needsRehash(String stored) {
+        return stored == null || !isBcrypt(stored.trim());
+    }
+
+    private static boolean isBcrypt(String text) {
+        return text.startsWith("$2a$") || text.startsWith("$2b$") || text.startsWith("$2y$");
     }
 
     private static boolean verifyPbkdf2(char[] password, String stored) {
@@ -63,12 +97,12 @@ public class PasswordUtil {
     }
 
     private static byte[] pbkdf2(char[] password, byte[] salt, int iterations) {
-        PBEKeySpec spec = new PBEKeySpec(password, salt, iterations, KEY_BITS);
+        PBEKeySpec spec = new PBEKeySpec(password, salt, iterations, PBKDF2_KEY_BITS);
         try {
             return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
                     .generateSecret(spec).getEncoded();
         } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("Password hashing is not available on this Java.", e);
+            throw new IllegalStateException("PBKDF2 is not available on this Java.", e);
         } finally {
             spec.clearPassword();
         }

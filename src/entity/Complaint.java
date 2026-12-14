@@ -4,7 +4,7 @@ import java.time.LocalDate;
 
 /**
  * A student's complaint about a result for one course unit.
- * Status values: Pending, Under Review, Resolved.
+ * Status values: Pending, In Review, Resolved, Rejected.
  *
  * ENTITY LAYER RULES: this class only holds data and small calculations.
  * It never talks to the database (no SQL) and never draws Swing screens.
@@ -18,7 +18,7 @@ public class Complaint {
     private String courseCode;   // foreign key -> CourseUnit
     private String complaintDescription;
     private String response;   // lecturer's reply (null until answered)
-    private String status;   // Pending, Under Review or Resolved
+    private String status;   // Pending, In Review, Resolved or Rejected
     private LocalDate dateSubmitted;
 
     // ===== CONSTRUCTOR (builds the object from raw database values) =====
@@ -56,8 +56,9 @@ public class Complaint {
 
     // ===== METHODS (what the object can do with its own data) =====
     public static final String PENDING = "Pending";
-    public static final String UNDER_REVIEW = "Under Review";
+    public static final String UNDER_REVIEW = "In Review";
     public static final String RESOLVED = "Resolved";
+    public static final String REJECTED = "Rejected";
 
     /** Creates a brand-new complaint: status Pending, no response yet. */
     public Complaint(int complaintId, String studentNo, String courseCode,
@@ -67,7 +68,7 @@ public class Complaint {
 
     /** True if the given text is one of the three allowed statuses. */
     public static boolean isValidStatus(String s) {
-        return PENDING.equals(s) || UNDER_REVIEW.equals(s) || RESOLVED.equals(s);
+        return PENDING.equals(s) || UNDER_REVIEW.equals(s) || RESOLVED.equals(s) || REJECTED.equals(s);
     }
 
     /** Changes the status, but only to an allowed value. */

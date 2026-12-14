@@ -46,31 +46,31 @@ public class DepartmentStudentsPanel extends JPanel {
         studentTable.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) showTimetable();
         });
-        try {
-            students = studentService.viewDepartmentStudents(deptName);
-            for (StudentRow s : students) {
-                studentModel.addRow(new Object[]{s.regNo, s.name, s.programme});
-            }
-        } catch (SQLException e) {
-            UiUtil.showDatabaseError(this, e);
-        }
+        Async.run(this,
+                () -> studentService.viewDepartmentStudents(deptName),
+                rows -> {
+                    students = rows;
+                    studentModel.setRowCount(0);
+                    for (StudentRow s : rows) {
+                        studentModel.addRow(new Object[]{s.regNo, s.name, s.programme});
+                    }
+                });
     }
 
     private void showTimetable() {
         int row = studentTable.getSelectedRow();
         if (row < 0 || row >= students.size()) return;
         StudentRow s = students.get(row);
-        try {
-            List<TimetableRow> rows = timetableService.viewStudentTimetable(s.regNo);
-            timetableModel.setRowCount(0);
-            for (TimetableRow r : rows) {
-                timetableModel.addRow(new Object[]{UiUtil.formatDate(r.date), UiUtil.formatTime(r.start),
-                        UiUtil.formatTime(r.end), r.courseCode, r.courseName == null ? "" : r.courseName,
-                        r.roomName, r.examiner});
-            }
-            timetableTitle.setText("Timetable of " + s.name + " (" + s.regNo + ")");
-        } catch (SQLException e) {
-            UiUtil.showDatabaseError(this, e);
-        }
+        Async.run(this,
+                () -> timetableService.viewStudentTimetable(s.regNo),
+                rows -> {
+                    timetableModel.setRowCount(0);
+                    for (TimetableRow r : rows) {
+                        timetableModel.addRow(new Object[]{UiUtil.formatDate(r.date),
+                                UiUtil.formatTime(r.start), UiUtil.formatTime(r.end), r.courseCode,
+                                r.courseName == null ? "" : r.courseName, r.roomName, r.examiner});
+                    }
+                    timetableTitle.setText("Timetable of " + s.name + " (" + s.regNo + ")");
+                });
     }
 }

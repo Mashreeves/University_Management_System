@@ -3,7 +3,7 @@ package gui;
 import service.AuthenticationException;
 import service.AuthenticationService;
 import service.Choice;
-import service.DatabaseConnection;
+import util.db.DBConnection;
 import service.StudentService;
 
 import javax.swing.BorderFactory;
@@ -37,14 +37,16 @@ public class RegisterStudentPanel extends JPanel {
     private final JTextField nameField = new JTextField(18);
     private final JTextField dobField = new JTextField(18);
     private final JComboBox<String> genderCombo = new JComboBox<>(new String[]{"Female", "Male"});
-    private final JTextField nationalityField = new JTextField(18);
+    private final JTextField emailField = new JTextField(18);
+    private final JComboBox<Integer> yearCombo =
+            new JComboBox<>(new Integer[]{1, 2, 3, 4, 5, 6, 7, 8});
     private final JComboBox<Choice> programmeCombo = new JComboBox<>();
     private final DefaultListModel<Choice> unitModel = new DefaultListModel<>();
     private final JList<Choice> unitList = new JList<>(unitModel);
     private final JCheckBox accountBox = new JCheckBox(
             "Also create a login (username = RegNO, first password = RegNO in lowercase)", true);
 
-    public RegisterStudentPanel(DatabaseConnection db) {
+    public RegisterStudentPanel(DBConnection db) {
         super(new BorderLayout(16, 0));
         this.studentService = new StudentService(db);
         this.authService = new AuthenticationService(db);
@@ -63,11 +65,12 @@ public class RegisterStudentPanel extends JPanel {
         addRow(form, c, 1, "Full name:", nameField);
         addRow(form, c, 2, "Date of birth (yyyy-mm-dd):", dobField);
         addRow(form, c, 3, "Gender:", genderCombo);
-        addRow(form, c, 4, "Nationality:", nationalityField);
-        addRow(form, c, 5, "Programme (department):", programmeCombo);
-        c.gridx = 0; c.gridy = 6; c.gridwidth = 2;
+        addRow(form, c, 4, "Email:", emailField);
+        addRow(form, c, 5, "Year of study:", yearCombo);
+        addRow(form, c, 6, "Programme (department):", programmeCombo);
+        c.gridx = 0; c.gridy = 7; c.gridwidth = 2;
         form.add(accountBox, c);
-        c.gridy = 7; c.anchor = GridBagConstraints.EAST;
+        c.gridy = 8; c.anchor = GridBagConstraints.EAST;
         form.add(register, c);
 
         JPanel units = new JPanel(new BorderLayout());
@@ -91,25 +94,25 @@ public class RegisterStudentPanel extends JPanel {
     }
 
     private void loadChoices() {
-        try {
-            for (Choice p : studentService.listProgrammeChoices()) programmeCombo.addItem(p);
-            programmeCombo.addActionListener(e -> reloadUnits());   // the unit list follows the department
-            reloadUnits();
-        } catch (SQLException e) {
-            UiUtil.showDatabaseError(this, e);
-        }
+        Async.run(this,
+                studentService::listProgrammeChoices,
+                programmes -> {
+                    for (Choice p : programmes) programmeCombo.addItem(p);
+                    programmeCombo.addActionListener(e -> reloadUnits());   // unit list follows the department
+                    reloadUnits();
+                });
     }
 
     /** Shows only the course units of the selected programme's department. */
     private void reloadUnits() {
-        unitModel.clear();
         Choice programme = (Choice) programmeCombo.getSelectedItem();
         if (programme == null) return;
-        try {
-            for (Choice u : studentService.listCourseUnitsForProgramme(programme.id)) unitModel.addElement(u);
-        } catch (SQLException e) {
-            UiUtil.showDatabaseError(this, e);
-        }
+        Async.run(this,
+                () -> studentService.listCourseUnitsForProgramme(programme.id),
+                units -> {
+                    unitModel.clear();
+                    for (Choice u : units) unitModel.addElement(u);
+                });
     }
 
     private void register() {
@@ -124,38 +127,41 @@ public class RegisterStudentPanel extends JPanel {
         List<String> unitCodes = new ArrayList<>();
         for (Choice u : unitList.getSelectedValuesList()) unitCodes.add(u.id);
         Choice programme = (Choice) programmeCombo.getSelectedItem();
+        boolean createLogin = accountBox.isSelected();
 
-        try {
-            studentService.registerStudent(regNo, nameField.getText(), dob,
-                    (String) genderCombo.getSelectedItem(), nationalityField.getText(),
-                    programme == null ? "" : programme.id, unitCodes);
-        } catch (IllegalStateException | IllegalArgumentException e) {
-            UiUtil.showWarning(this, e.getMessage());
-            return;
-        } catch (SQLException e) {
-            UiUtil.showDatabaseError(this, e);
-            return;
-        }
+        Async.run(this,
+                () -> {
+                    studentService.registerStudent(regNo, nameField.getText(), dob,
+                            (String) genderCombo.getSelectedItem(), emailField.getText(),
+                            (Integer) yearCombo.getSelectedItem(),
+                            programme == null ? "" : programme.id, unitCodes);
 
-        String message = "Student " + regNo + " has been registered.";
-        if (accountBox.isSelected()) {
-            try {
-                authService.createAccount(regNo, regNo.toLowerCase().toCharArray(), "Student", regNo, null);
-                message += "\nLogin created: username " + regNo + ", password " + regNo.toLowerCase()
-                        + " (the student must change it at first login).";
-            } catch (AuthenticationException | SQLException e) {
-                message += "\nBut the login could not be created: " + e.getMessage();
-            }
-        }
-        JOptionPane.showMessageDialog(this, message);
-        clearForm();
+                    String message = "Student " + regNo + " has been registered.";
+                    if (createLogin) {
+                        try {
+                            authService.createAccount(regNo, regNo.toLowerCase().toCharArray(),
+                                    "Student", regNo, null);
+                            message += "\nLogin created: username " + regNo + ", password "
+                                    + regNo.toLowerCase()
+                                    + " (the student must change it at first login).";
+                        } catch (AuthenticationException | SQLException e) {
+                            message += "\nBut the login could not be created: " + e.getMessage();
+                        }
+                    }
+                    return message;
+                },
+                message -> {
+                    JOptionPane.showMessageDialog(this, message);
+                    clearForm();
+                });
     }
 
     private void clearForm() {
         regNoField.setText("");
         nameField.setText("");
         dobField.setText("");
-        nationalityField.setText("");
+        emailField.setText("");
+        yearCombo.setSelectedItem(1);
         unitList.clearSelection();
     }
 }

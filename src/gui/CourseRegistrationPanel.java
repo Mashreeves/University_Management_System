@@ -70,18 +70,18 @@ public class CourseRegistrationPanel extends JPanel implements Refreshable {
     }
 
     private void loadChoices() {
-        try {
-            List<Choice> students = service.listStudents();
-            for (Choice s : students) studentCombo.addItem(s);
-            studentCombo.addActionListener(e -> {
-                if (!refreshing) loadRegistered();
-            });
-            loadRegistered();
-            status.setText("A student can only take course units of their own department. Units from the "
-                    + "student's programme and existing results count automatically; the right-hand list shows the extra ones.");
-        } catch (SQLException e) {
-            UiUtil.showDatabaseError(this, e);
-        }
+        Async.run(this,
+                service::listStudents,
+                students -> {
+                    for (Choice s : students) studentCombo.addItem(s);
+                    studentCombo.addActionListener(e -> {
+                        if (!refreshing) loadRegistered();
+                    });
+                    loadRegistered();
+                    status.setText("A student can only take course units of their own department. Units from the "
+                            + "student's programme and existing results count automatically; the right-hand list "
+                            + "shows the extra ones.");
+                });
     }
 
     /** Reloads the student list (for example after a student was registered or deleted). */
@@ -89,23 +89,26 @@ public class CourseRegistrationPanel extends JPanel implements Refreshable {
     public void refresh() {
         Choice previous = student();
         refreshing = true;
-        try {
-            studentCombo.removeAllItems();
-            for (Choice s : service.listStudents()) studentCombo.addItem(s);
-            if (previous != null) {
-                for (int i = 0; i < studentCombo.getItemCount(); i++) {
-                    if (studentCombo.getItemAt(i).id.equals(previous.id)) {
-                        studentCombo.setSelectedIndex(i);
-                        break;
+        Async.run(this,
+                service::listStudents,
+                students -> {
+                    studentCombo.removeAllItems();
+                    for (Choice s : students) studentCombo.addItem(s);
+                    if (previous != null) {
+                        for (int i = 0; i < studentCombo.getItemCount(); i++) {
+                            if (studentCombo.getItemAt(i).id.equals(previous.id)) {
+                                studentCombo.setSelectedIndex(i);
+                                break;
+                            }
+                        }
                     }
-                }
-            }
-        } catch (SQLException e) {
-            UiUtil.showDatabaseError(this, e);
-        } finally {
-            refreshing = false;
-        }
-        loadRegistered();
+                    refreshing = false;
+                    loadRegistered();
+                },
+                error -> {
+                    refreshing = false;
+                    UiUtil.showError(this, error);
+                });
     }
 
     private Choice student() {
@@ -113,16 +116,21 @@ public class CourseRegistrationPanel extends JPanel implements Refreshable {
     }
 
     private void loadRegistered() {
-        registered.clear();
-        allUnits.clear();
         Choice s = student();
-        if (s == null) return;
-        try {
-            for (Choice u : service.listCourseUnitsForStudent(s.id)) allUnits.addElement(u);
-            for (Choice u : service.viewRegisteredUnits(s.id)) registered.addElement(u);
-        } catch (SQLException e) {
-            UiUtil.showDatabaseError(this, e);
+        if (s == null) {
+            registered.clear();
+            allUnits.clear();
+            return;
         }
+        Async.run(this,
+                () -> List.of(service.listCourseUnitsForStudent(s.id),
+                        service.viewRegisteredUnits(s.id)),
+                lists -> {
+                    allUnits.clear();
+                    for (Choice u : lists.get(0)) allUnits.addElement(u);
+                    registered.clear();
+                    for (Choice u : lists.get(1)) registered.addElement(u);
+                });
     }
 
     private void addUnits() {
@@ -134,14 +142,12 @@ public class CourseRegistrationPanel extends JPanel implements Refreshable {
             UiUtil.showWarning(this, "Select one or more course units on the left first.");
             return;
         }
-        try {
-            service.registerUnits(s.id, codes);
-            loadRegistered();
-        } catch (IllegalArgumentException e) {
-            UiUtil.showWarning(this, e.getMessage());
-        } catch (SQLException e) {
-            UiUtil.showDatabaseError(this, e);
-        }
+        Async.run(this,
+                () -> {
+                    service.registerUnits(s.id, codes);
+                    return null;
+                },
+                ignored -> loadRegistered());
     }
 
     private void removeUnit() {
@@ -151,11 +157,11 @@ public class CourseRegistrationPanel extends JPanel implements Refreshable {
             UiUtil.showWarning(this, "Select a registered course unit on the right first.");
             return;
         }
-        try {
-            service.removeRegistration(s.id, u.id);
-            loadRegistered();
-        } catch (SQLException e) {
-            UiUtil.showDatabaseError(this, e);
-        }
+        Async.run(this,
+                () -> {
+                    service.removeRegistration(s.id, u.id);
+                    return null;
+                },
+                ignored -> loadRegistered());
     }
 }

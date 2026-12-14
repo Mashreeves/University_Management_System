@@ -43,16 +43,17 @@ public class SeatRowsPanel extends JPanel implements Refreshable {
 
     @Override
     public void refresh() {
-        try {
-            List<SeatRow> rows = loader.load();
-            model.setRowCount(0);
-            for (SeatRow r : rows) {
-                model.addRow(new Object[]{r.courseCode, r.courseName, UiUtil.formatDate(r.date),
-                        UiUtil.formatTime(r.start), r.roomName, r.seatNumber});
-            }
-            status.setText(rows.isEmpty() ? "No seat has been assigned to you yet." : rows.size() + " seat(s).");
-        } catch (SQLException e) {
-            UiUtil.showDatabaseError(this, e);
-        }
+        status.setText("Loading...");
+        Async.run(this,
+                loader::load,
+                rows -> {
+                    model.setRowCount(0);
+                    for (SeatRow r : rows) {
+                        model.addRow(new Object[]{r.courseCode, r.courseName, UiUtil.formatDate(r.date),
+                                UiUtil.formatTime(r.start), r.roomName, r.seatNumber});
+                    }
+                    status.setText(rows.isEmpty()
+                            ? "No seat has been assigned to you yet." : rows.size() + " seat(s).");
+                });
     }
 }

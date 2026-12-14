@@ -10,8 +10,6 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.table.DefaultTableModel;
 import java.awt.BorderLayout;
-import java.sql.SQLException;
-import java.util.List;
 
 /** Head of Department: results of the department's course units (read-only). */
 public class DepartmentResultsPanel extends JPanel {
@@ -19,7 +17,8 @@ public class DepartmentResultsPanel extends JPanel {
     private final ResultService service;
     private final String deptName;
     private final DefaultTableModel model = UiUtil.readOnlyModel(
-            "RegNO", "Student Name", "Course Code", "Course Name", "Grade");
+            "RegNO", "Student Name", "Course Code", "Course Name",
+            "Coursework", "Exam", "Total", "Grade");
     private final JLabel status = new JLabel(" ");
 
     public DepartmentResultsPanel(ResultService service, String deptName) {
@@ -42,16 +41,29 @@ public class DepartmentResultsPanel extends JPanel {
     }
 
     private void load() {
-        try {
-            List<DepartmentResultRow> rows = service.viewDepartmentResults(deptName);
-            model.setRowCount(0);
-            for (DepartmentResultRow r : rows) {
-                model.addRow(new Object[]{r.regNo, r.studentName == null ? "" : r.studentName,
-                        r.courseCode, r.courseName, r.grade});
-            }
-            status.setText(rows.size() + " result(s).");
-        } catch (SQLException e) {
-            UiUtil.showDatabaseError(this, e);
-        }
+        status.setText("Loading...");
+        Async.run(this,
+                () -> service.viewDepartmentResults(deptName),
+                rows -> {
+                    model.setRowCount(0);
+                    for (DepartmentResultRow r : rows) {
+                        model.addRow(new Object[]{
+                                r.regNo,
+                                r.studentName == null ? "" : r.studentName,
+                                r.courseCode,
+                                r.courseName,
+                                mark(r.coursework),
+                                mark(r.exam),
+                                mark(r.total),
+                                r.grade == null ? "" : r.grade
+                        });
+                    }
+                    status.setText(rows.size() + " result(s).");
+                });
+    }
+
+    private static String mark(Double value) {
+        if (value == null) return "";
+        return value == Math.rint(value) ? String.valueOf(value.intValue()) : String.valueOf(value);
     }
 }

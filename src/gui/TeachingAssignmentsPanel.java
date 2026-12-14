@@ -64,25 +64,26 @@ public class TeachingAssignmentsPanel extends JPanel {
     }
 
     private void loadChoices() {
-        try {
-            for (Choice c : service.listDepartmentStaff(deptName)) staffCombo.addItem(c);
-            for (Choice c : service.listDepartmentUnits(deptName)) unitCombo.addItem(c);
-        } catch (SQLException e) {
-            UiUtil.showDatabaseError(this, e);
-        }
+        Async.run(this,
+                () -> List.of(service.listDepartmentStaff(deptName),
+                        service.listDepartmentUnits(deptName)),
+                lists -> {
+                    for (Choice c : lists.get(0)) staffCombo.addItem(c);
+                    for (Choice c : lists.get(1)) unitCombo.addItem(c);
+                });
     }
 
     private void load() {
-        try {
-            current = service.viewAssignments(deptName);
-            model.setRowCount(0);
-            for (AssignmentRow r : current) {
-                model.addRow(new Object[]{r.staffName, r.courseCode, r.courseName});
-            }
-            status.setText(current.size() + " assignment(s).");
-        } catch (SQLException e) {
-            UiUtil.showDatabaseError(this, e);
-        }
+        Async.run(this,
+                () -> service.viewAssignments(deptName),
+                rows -> {
+                    current = rows;
+                    model.setRowCount(0);
+                    for (AssignmentRow r : rows) {
+                        model.addRow(new Object[]{r.staffName, r.courseCode, r.courseName});
+                    }
+                    status.setText(rows.size() + " assignment(s).");
+                });
     }
 
     private void assign() {
@@ -92,14 +93,12 @@ public class TeachingAssignmentsPanel extends JPanel {
             UiUtil.showWarning(this, "Choose a lecturer and a course unit.");
             return;
         }
-        try {
-            service.assignLecturer(deptName, staff.id, unit.id);
-            load();
-        } catch (IllegalStateException | IllegalArgumentException e) {
-            UiUtil.showWarning(this, e.getMessage());
-        } catch (SQLException e) {
-            UiUtil.showDatabaseError(this, e);
-        }
+        Async.run(this,
+                () -> {
+                    service.assignLecturer(deptName, staff.id, unit.id);
+                    return null;
+                },
+                ignored -> load());
     }
 
     private void remove() {
@@ -108,11 +107,12 @@ public class TeachingAssignmentsPanel extends JPanel {
             UiUtil.showWarning(this, "Select an assignment in the table first.");
             return;
         }
-        try {
-            service.removeAssignment(deptName, current.get(row).assignmentId);
-            load();
-        } catch (SQLException e) {
-            UiUtil.showDatabaseError(this, e);
-        }
+        int assignmentId = current.get(row).assignmentId;
+        Async.run(this,
+                () -> {
+                    service.removeAssignment(deptName, assignmentId);
+                    return null;
+                },
+                ignored -> load());
     }
 }

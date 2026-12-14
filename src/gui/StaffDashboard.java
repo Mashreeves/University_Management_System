@@ -1,7 +1,7 @@
 package gui;
 
 import entity.UserAccount;
-import service.DatabaseConnection;
+import util.db.DBConnection;
 import service.ResultService;
 import service.TimetableService;
 
@@ -14,7 +14,7 @@ import java.awt.BorderLayout;
  */
 public class StaffDashboard extends BaseDashboard {
 
-    public StaffDashboard(DatabaseConnection db, UserAccount user) {
+    public StaffDashboard(DBConnection db, UserAccount user) {
         super(db, user, "Staff Dashboard");
         TimetableService timetableService = new TimetableService(db);
 

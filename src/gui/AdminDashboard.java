@@ -1,7 +1,7 @@
 package gui;
 
 import entity.UserAccount;
-import service.DatabaseConnection;
+import util.db.DBConnection;
 import service.SeatAllocationService;
 import service.StudentService;
 import service.TeachingAssignmentService;
@@ -14,7 +14,7 @@ import java.awt.Component;
 /** Dashboard for administrators (role: Admin) - the person who enters the data. */
 public class AdminDashboard extends BaseDashboard {
 
-    public AdminDashboard(DatabaseConnection db, UserAccount user) {
+    public AdminDashboard(DBConnection db, UserAccount user) {
         super(db, user, "Admin Dashboard");
         TimetableService timetableService = new TimetableService(db);
         StudentService studentService = new StudentService(db);

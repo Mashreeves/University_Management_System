@@ -2,7 +2,7 @@ package gui;
 
 import entity.UserAccount;
 import service.AuthenticationService;
-import service.DatabaseConnection;
+import util.db.DBConnection;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -21,13 +21,13 @@ import java.awt.Font;
  * a Change Password button and a Logout button.
  * StudentDashboard, StaffDashboard, HoDDashboard and AdminDashboard extend this class.
  */
-public abstract class BaseDashboard extends JFrame {
+public abstract class                BaseDashboard extends JFrame {
 
-    protected final DatabaseConnection db;
+    protected final DBConnection db;
     protected final AuthenticationService authService;
     protected final UserAccount user;
 
-    protected BaseDashboard(DatabaseConnection db, UserAccount user, String dashboardName) {
+    protected BaseDashboard(DBConnection db, UserAccount user, String dashboardName) {
         super("ResultsHub - " + dashboardName);
         this.db = db;
         this.user = user;

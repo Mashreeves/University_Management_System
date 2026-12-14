@@ -19,7 +19,7 @@ import java.util.List;
 
 /**
  * Administrator: pick an exam and click Allocate Seats.
- * The table stays EMPTY until you click the button, then it shows SEAT001, SEAT002 ... for every student.
+ * The table stays EMPTY until you click the button, then it shows seat 1, 2, 3 ... for every student.
  */
 public class SeatAllocationPanel extends JPanel {
 
@@ -52,20 +52,19 @@ public class SeatAllocationPanel extends JPanel {
     }
 
     private void loadExams() {
-        try {
-            List<Choice> exams = service.listExams();
-            for (Choice c : exams) {
-                examCombo.addItem(c);
-            }
-            if (exams.isEmpty()) {
-                info.setText("No exams have a room yet. Add rows to the roomallocation table first.");
-                return;
-            }
-            examCombo.addActionListener(e -> showNumbers());   // added after filling, so it does not fire early
-            showNumbers();
-        } catch (SQLException e) {
-            UiUtil.showDatabaseError(this, e);
-        }
+        Async.run(this,
+                service::listExams,
+                exams -> {
+                    for (Choice c : exams) {
+                        examCombo.addItem(c);
+                    }
+                    if (exams.isEmpty()) {
+                        info.setText("No exams have a room yet. Add rows to the room_allocations table first.");
+                        return;
+                    }
+                    examCombo.addActionListener(e -> showNumbers());   // added after filling
+                    showNumbers();
+                });
     }
 
     private Choice selected() {
@@ -77,36 +76,42 @@ public class SeatAllocationPanel extends JPanel {
         model.setRowCount(0);
         Choice exam = selected();
         if (exam == null) return;
-        try {
-            int students = service.countStudents(exam.id);
-            int seats = service.checkRoomCapacity(exam.id);
-            info.setText("Students: " + students + "   |   Seats in the allocated room(s): " + seats
-                    + (students > seats ? "   -  NOT ENOUGH SEATS" : ""));
-        } catch (SQLException e) {
-            UiUtil.showDatabaseError(this, e);
-        }
+        Async.run(this,
+                () -> new int[]{service.countStudents(exam.id), service.checkRoomCapacity(exam.id)},
+                numbers -> {
+                    int students = numbers[0];
+                    int seats = numbers[1];
+                    info.setText("Students: " + students + "   |   Seats in the allocated room(s): " + seats
+                            + (students > seats ? "   -  NOT ENOUGH SEATS" : ""));
+                });
     }
 
     private void allocate() {
         Choice exam = selected();
         if (exam == null) return;
-        try {
-            if (!service.viewAllocation(exam.id).isEmpty()) {
-                int answer = JOptionPane.showConfirmDialog(this,
-                        "Seats were already assigned for this exam. Assign them again from scratch?",
-                        "Confirm", JOptionPane.YES_NO_OPTION);
-                if (answer != JOptionPane.YES_OPTION) return;
-            }
-            List<SeatRow> rows = service.allocateSeats(exam.id);
-            model.setRowCount(0);
-            for (SeatRow r : rows) {
-                model.addRow(new Object[]{r.roomName, r.seatNumber, r.studentNo, r.studentName});
-            }
-            JOptionPane.showMessageDialog(this, rows.size() + " student(s) have been given seats.");
-        } catch (IllegalStateException e) {
-            UiUtil.showWarning(this, e.getMessage());
-        } catch (SQLException e) {
-            UiUtil.showDatabaseError(this, e);
-        }
+        Async.run(this,
+                () -> service.viewAllocation(exam.id),
+                existing -> {
+                    if (!existing.isEmpty()) {
+                        int answer = JOptionPane.showConfirmDialog(this,
+                                "Seats were already assigned for this exam. Assign them again from scratch?",
+                                "Confirm", JOptionPane.YES_NO_OPTION);
+                        if (answer != JOptionPane.YES_OPTION) return;
+                    }
+                    doAllocate(exam);
+                });
+    }
+
+    private void doAllocate(Choice exam) {
+        info.setText("Allocating seats...");
+        Async.run(this,
+                () -> service.allocateSeats(exam.id),
+                rows -> {
+                    model.setRowCount(0);
+                    for (SeatRow r : rows) {
+                        model.addRow(new Object[]{r.roomName, r.seatNumber, r.studentNo, r.studentName});
+                    }
+                    JOptionPane.showMessageDialog(this, rows.size() + " student(s) have been given seats.");
+                });
     }
 }

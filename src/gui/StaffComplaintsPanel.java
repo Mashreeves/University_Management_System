@@ -28,7 +28,7 @@ public class StaffComplaintsPanel extends JPanel {
     private final JTable table = UiUtil.makeTable(model);
     private final JTextArea responseArea = new JTextArea(3, 40);
     private final JComboBox<String> statusCombo = new JComboBox<>(
-            new String[]{Complaint.PENDING, Complaint.UNDER_REVIEW, Complaint.RESOLVED});
+            new String[]{Complaint.PENDING, Complaint.UNDER_REVIEW, Complaint.RESOLVED, Complaint.REJECTED});
     private final JLabel status = new JLabel(" ");
     private List<Complaint> current = new ArrayList<>();
 
@@ -68,18 +68,19 @@ public class StaffComplaintsPanel extends JPanel {
     }
 
     private void load() {
-        try {
-            current = service.viewComplaintsForStaff(staffId);
-            model.setRowCount(0);
-            for (Complaint c : current) {
-                model.addRow(new Object[]{c.getComplaintId(), c.getStudentNo(), c.getCourseCode(),
-                        c.getComplaintDescription(), c.getResponse() == null ? "" : c.getResponse(),
-                        c.getStatus(), UiUtil.formatDate(c.getDateSubmitted())});
-            }
-            status.setText(current.isEmpty() ? "No complaints for your course units." : current.size() + " complaint(s).");
-        } catch (SQLException e) {
-            UiUtil.showDatabaseError(this, e);
-        }
+        Async.run(this,
+                () -> service.viewComplaintsForStaff(staffId),
+                complaints -> {
+                    current = complaints;
+                    model.setRowCount(0);
+                    for (Complaint c : complaints) {
+                        model.addRow(new Object[]{c.getComplaintId(), c.getStudentNo(), c.getCourseCode(),
+                                c.getComplaintDescription(), c.getResponse() == null ? "" : c.getResponse(),
+                                c.getStatus(), UiUtil.formatDate(c.getDateSubmitted())});
+                    }
+                    status.setText(complaints.isEmpty()
+                            ? "No complaints for your course units." : complaints.size() + " complaint(s).");
+                });
     }
 
     private void showSelected() {
@@ -96,16 +97,18 @@ public class StaffComplaintsPanel extends JPanel {
             UiUtil.showWarning(this, "Please select a complaint first.");
             return;
         }
-        try {
-            service.respondToComplaint(staffId, current.get(row).getComplaintId(),
-                    responseArea.getText(), (String) statusCombo.getSelectedItem());
-            load();
-            table.setRowSelectionInterval(row, row);
-            status.setText("Saved.");
-        } catch (IllegalStateException | IllegalArgumentException e) {
-            UiUtil.showWarning(this, e.getMessage());
-        } catch (SQLException e) {
-            UiUtil.showDatabaseError(this, e);
-        }
+        int complaintId = current.get(row).getComplaintId();
+        String response = responseArea.getText();
+        String chosenStatus = (String) statusCombo.getSelectedItem();
+        Async.run(this,
+                () -> {
+                    service.respondToComplaint(staffId, complaintId, response, chosenStatus);
+                    return null;
+                },
+                ignored -> {
+                    load();
+                    table.setRowSelectionInterval(row, row);
+                    status.setText("Saved.");
+                });
     }
 }

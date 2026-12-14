@@ -1,6 +1,6 @@
 import gui.LoginForm;
 import gui.Theme;
-import service.DatabaseConnection;
+import util.db.DBConnection;
 
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
@@ -11,7 +11,7 @@ public class Main {
         SwingUtilities.invokeLater(() -> {
             Theme.apply();   // colours, fonts and rounded buttons for every window
             try {
-                DatabaseConnection db = new DatabaseConnection();
+                DBConnection db = new DBConnection();
                 new LoginForm(db).displayLoginForm();
             } catch (IllegalStateException e) {
                 JOptionPane.showMessageDialog(null, e.getMessage(), "Start-up problem",

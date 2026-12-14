@@ -107,6 +107,22 @@ public class UiUtil {
                 "Error", JOptionPane.ERROR_MESSAGE);
     }
 
+    /** Shows any failure from background work; database errors and input errors differ. */
+    public static void showError(Component parent, Throwable error) {
+        String message = error.getMessage();
+        if (message == null || message.isBlank()) {
+            message = error.getClass().getSimpleName();
+        }
+        if (error instanceof SQLException) {
+            showDatabaseError(parent, (SQLException) error);
+        } else if (error instanceof IllegalArgumentException
+                || error instanceof IllegalStateException) {
+            showWarning(parent, message);
+        } else {
+            JOptionPane.showMessageDialog(parent, message, "Error", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
     public static void showWarning(Component parent, String message) {
         JOptionPane.showMessageDialog(parent, message, "Please check", JOptionPane.WARNING_MESSAGE);
     }

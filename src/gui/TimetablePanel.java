@@ -43,18 +43,18 @@ public class TimetablePanel extends JPanel {
     }
 
     public void refresh() {
-        try {
-            List<TimetableRow> rows = loader.load();
-            model.setRowCount(0);
-            for (TimetableRow r : rows) {
-                model.addRow(new Object[]{
-                        UiUtil.formatDate(r.date), UiUtil.formatTime(r.start), UiUtil.formatTime(r.end),
-                        r.courseCode, r.courseName == null ? "" : r.courseName, r.roomName, r.examiner});
-            }
-            status.setText(rows.isEmpty() ? "No exams are scheduled yet." : rows.size() + " exam(s).");
-        } catch (SQLException e) {
-            UiUtil.showDatabaseError(this, e);
-        }
+        status.setText("Loading...");
+        Async.run(this,
+                loader::load,
+                rows -> {
+                    model.setRowCount(0);
+                    for (TimetableRow r : rows) {
+                        model.addRow(new Object[]{
+                                UiUtil.formatDate(r.date), UiUtil.formatTime(r.start), UiUtil.formatTime(r.end),
+                                r.courseCode, r.courseName == null ? "" : r.courseName, r.roomName, r.examiner});
+                    }
+                    status.setText(rows.isEmpty() ? "No exams are scheduled yet." : rows.size() + " exam(s).");
+                });
     }
 }
 
